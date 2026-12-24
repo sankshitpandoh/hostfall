@@ -1,10 +1,12 @@
 // "Make with AI": the instructions a person pastes into any chat model, and a forgiving reader for what it sends back.
 import { blank, Bone, BONES, buildLod, Char, clean, decode, LIMITS, LOD_TRIS, MOVES, Part, part, Shape, SHAPES, STYLES } from './model';
 import { basicPerson, LIBRARY } from './kits';
+import { IMPACTS, ROUND, SHOTS, SHOT_LIMITS, SHOT_PRESETS, ShotShape, TRAILS } from './shot';
 
 const r3 = (v: any): any => typeof v === 'number' ? +v.toFixed(3) : Array.isArray(v) ? v.map(r3) : v, FINISH = ['matte', 'metal', 'glow'], styleKey = (n: string) => n.toLowerCase().replace(/ /g, '-');
 /** A part without its default values, so examples stay short. */
 const brief = (p: Part) => { const d = part('', p.shape, 'body', [0, 0, 0], [1, 1, 1]) as any, o: any = {}; for (const [k, v] of Object.entries(p)) if (k !== 'id' && k !== 'hide' && (['name', 'shape', 'bone', 'p', 's', 'color'].includes(k) || JSON.stringify(v) !== JSON.stringify(d[k]))) o[k] = k === 'mat' ? FINISH[v as number] : r3(v); return JSON.stringify(o); };
+const slim = (k: keyof typeof SHOT_LIMITS) => `${SHOT_LIMITS[k][0]} to ${SHOT_LIMITS[k][1]}`, brisk = ({ spin: _, ...s }: (typeof SHOT_PRESETS)[0]['shot']) => s;
 const lines = (ps: Part[]) => ps.map(p => '    ' + brief(p)).join(',\n'), kit = (g: string, n: string) => LIBRARY.find(x => x.group === g)!.kits.find(k => k.name === n)!.make(), lim = (k: keyof typeof LIMITS) => `${LIMITS[k][0]} to ${LIMITS[k][1]}`;
 export function aiPrompt(wish = ''): string {
   const b = blank(), j = JSON.stringify(b.joints), w = b.power;
@@ -28,8 +30,9 @@ export function aiPrompt(wish = ''): string {
   "body": radius in metres it takes up in a crowd, 0.2 to 4 (a person is 0.4; ignore wings and weapons),
   "move": how the right arm attacks: ${Object.entries(MOVES).map(([k, n]) => `"${k}" (${n.toLowerCase()})`).join(', ')},
   "both": true if the left arm attacks the same way,
-  "fx": "#rrggbb" colour of its shots,
   "power": { ... },
+  "fx": "#rrggbb" main colour of its shots,
+  "shot": { ... }  (only for characters that shoot, see below),
   "joints": { ... }  (optional, see below),
   "parts": [ ... ]
 }
@@ -75,6 +78,17 @@ ${j}
 - Leave out any field that does not apply.
 - An ordinary soldier is ${JSON.stringify({ style: 'melee', fly: false, hp: w.hp, damage: w.damage, period: w.period, reach: w.reach, speed: w.speed, armor: w.armor, knock: w.knock })}. Make the character stronger only as far as it suits them: a hero is 3 to 6 times that, a giant monster 20 times or more.
 
+# Shot
+Only if "style" is ${STYLES.filter(s => s.ranged).map(s => `"${styleKey(s.name)}"`).join(', ')}. It sets how each arrow, bullet, bolt or shell looks. Make it match the character's own attack.
+- "shape": ${Object.keys(SHOTS).filter(k => k !== 'auto').map(k => `"${k}"`).join(', ')}. ("blade" is a spinning four-pointed throwing star.)
+- "size": width in metres, ${slim('size')}. "length": how many times longer than wide, ${slim('length')}. Arrows and beams are thin and long, for example size 0.25 and length 6. A crystal or lightning looks right at about size 0.3 to 0.7 and length 3. Size and length only change the look.
+- "color2": "#rrggbb" second colour: the outer edge, arrow head and feathers, crystal's shaded side or flame tip. Trails and impacts fade from "fx" to "color2". "fx" above is the main colour.
+- "glow": true for energy, fire and anything magical, even magic ice, false for ordinary solid things such as arrows and stones.
+- "spin": turns per second, ${slim('spin')}. Only for ${ROUND.map(k => `"${k}"`).join(', ')}.
+- "trail": ${Object.keys(TRAILS).map(k => `"${k}"`).join(', ')}. "trailLen": metres, ${slim('trailLen')}.
+- "impact", the burst where it lands: ${Object.keys(IMPACTS).map(k => `"${k}"`).join(', ')}. "impactSize": 1 is about a metre across, ${slim('impactSize')}. For shots with a "blast" it multiplies the blast radius instead, up to 1.3.
+A fireball: "fx": "${SHOT_PRESETS[0].fx}", "shot": ${JSON.stringify(brisk(SHOT_PRESETS[0].shot))}
+
 # How to make it good
 1. First decide the five to eight things that make this character recognisable at a glance: outline, hair or headgear, face, outfit, colours, and what it carries. Every one of them must be in the file.
 2. Write 35 to 80 parts, counting a mirrored pair as one. The limit is ${LOD_TRIS[0]} triangles in total. Rough cost: box 12, wedge 10, plate 4 per point, cone 2 per side, cylinder 4 per side, tube or dome 8 per side, capsule or ring 12 per side, ball sides times sides, spun 2 per side for each outline point. "bend", "twist" and "bulge" multiply the cost of boxes, cylinders, cones and tubes by 5 to 8 (they only move the outline points of a plate). "mirror" doubles it.
@@ -117,6 +131,7 @@ function dig(text: string): { raw: any } | { error: string } {
   }
   return { error: open ? 'The reply stops before the end. Ask the AI to send the whole file again, with fewer parts if it is too long.' : broken ? 'The character is there, but its JSON has a mistake in it. Ask the AI to check the JSON and send the whole file again.' : 'No character was found in that. Paste the whole reply, or load the file the AI made.' };
 }
+const SHOT_WORDS: Record<string, ShotShape> = { ball: 'orb', sphere: 'orb', cannonball: 'orb', bullet: 'beam', laser: 'beam', bolt: 'lightning', fire: 'flame', shard: 'crystal', ice: 'crystal', spear: 'arrow', dart: 'arrow', shuriken: 'blade', slash: 'crescent', boulder: 'rock', stone: 'rock' };
 export type AiResult = { char: Char; notes: string[] } | { error: string };
 export function readReply(text: string): AiResult {
   const got = dig(text); if ('error' in got) return got; const raw = got.raw, notes: string[] = [], cx = document.createElement('canvas').getContext('2d')!, key = (s: any) => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');
@@ -126,6 +141,10 @@ export function readReply(text: string): AiResult {
   if (odd.size) notes.push(`Drawn as blocks because the shape is unknown: ${[...odd].slice(0, 4).join(', ')}.`); if (lost.size) notes.push(`Attached to the body because the joint is unknown: ${[...lost].slice(0, 4).join(', ')}.`); if (raw.parts.length > 400) notes.push('Only the first 400 parts were kept.');
   const w = raw.power = { ...(raw.power ?? {}) }; for (const k of Object.keys(LIMITS)) if (k in w) w[k] = num(w[k]); const st = STYLES.find(s => key(s.name) === key(w.style ?? w.kind)); if (st) w.kind = st.kind; else if (typeof w.style === 'number') w.kind = w.style; if (w.fly !== undefined) w.fly = w.fly === true || w.fly === 1 || w.fly === 'true' ? 1 : 0;
   raw.move = match(MOVES, raw.move); raw.fx = colour(raw.fx); raw.height = num(raw.height); raw.body = num(raw.body); raw.both = raw.both === true; delete raw.mesh; for (const k of ['joints', 'prop']) if (raw[k] && typeof raw[k] === 'object') raw[k] = Object.fromEntries(Object.entries(raw[k]).map(([a, v]) => [a, num(v)]));
+  if (raw.shot && typeof raw.shot === 'object') {
+    const h = raw.shot = { ...raw.shot }, sh = match<ShotShape>(SHOTS, h.shape) ?? SHOT_WORDS[key(h.shape)], st = STYLES.find(s => s.kind === w.kind); if (!sh && h.shape !== undefined && st?.ranged) notes.push(`The shot is drawn as an orb because its shape is unknown: ${String(h.shape).slice(0, 20)}.`);
+    h.shape = sh ?? 'orb'; h.trail = match(TRAILS, h.trail); h.impact = match(IMPACTS, h.impact); h.color2 = colour(h.color2 ?? h.colour2); h.glow = h.glow !== false && h.glow !== 'false'; if (!raw.fx) raw.fx = colour(h.color ?? h.colour); for (const k of Object.keys(SHOT_LIMITS)) h[k] = num(h[k]);
+  } else delete raw.shot;
   const c = clean(raw); if (!c || !c.parts.length) return { error: 'The file has no parts in it. Ask the AI to send the whole character again.' };
   let b = buildLod(c, 0, true); if (!c.power.fly && Math.abs(b.low) > .03) { const d = -b.low; for (const p of c.parts) { p.p[1] += d; if (Array.isArray(p.pin)) p.pin[1] += d; } for (const v of Object.values(c.joints)) v[1] += d; b = buildLod(c, 0, true); notes.push('Moved to stand on the ground.'); }
   const shown = new Set(b.owner), gone = c.parts.filter(p => !shown.has(p.id)); if (gone.length) notes.push(`Over the ${LOD_TRIS[0].toLocaleString('en-US')} triangle limit, so ${gone.length} small ${gone.length === 1 ? 'part is' : 'parts are'} not drawn: ${gone.slice(0, 4).map(p => p.name).join(', ')}.`);

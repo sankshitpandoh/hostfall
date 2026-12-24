@@ -224,7 +224,8 @@ fn route(me: vec2f, goal: vec2f, layer: u32, fly: bool) -> vec2f {
       }
       if (any(v != vec3f(0))) { emitProj(muzzle, v, pk | tagTeam, select(9.0, 4.0, magic)); if (near(me)) { stat(4u); }
         if (magic) { emitPart(muzzle, vec3f(0, 0.6, 0), 7u, u32(s.fx)); }
-        if (kind == 2u || kind == 3u) { emitPart(muzzle + fw * 0.7, fw * 2.0 + vec3f(0, 1, 0), 2u, team); emitPart(muzzle + fw, fw * 3.5 + vec3f(0, 0.6, 0), 2u, team); } }
+        else if (s.look > 0.0 && kind != 1u && (u32(s.look) & 16u) != 0u) { emitPart(muzzle, fw * 1.5, 7u, u32(s.fx)); }
+        else if (kind == 2u || kind == 3u) { emitPart(muzzle + fw * 0.7, fw * 2.0 + vec3f(0, 1, 0), 2u, team); emitPart(muzzle + fw, fw * 3.5 + vec3f(0, 0.6, 0), 2u, team); } }
     } else if (kind == 4u) { if (inReach || mine) { u.hp = -1.0; } }
     else if (kind == 5u) { let at = me + fw * (s.radius + 1.8); emitProj(vec3f(at.x, hb(at.xz).x + 0.5, at.z), fw, 5u | tagTeam, boost); if (near(me)) { stat(5u); } }
     else {
@@ -256,6 +257,12 @@ fn blastFx(p: vec3f, r: f32, seed: u32) {
   for (var a = 0u; a < 9u; a++) { let t = f32(a) * 0.698 + rnd(seed, a) * 0.7; let up = 3.0 + rnd(seed, a + 20u) * r * 1.5; let o = 1.0 + rnd(seed, a + 40u) * r;
     emitPart(p, vec3f(cos(t) * o, up, sin(t) * o), select(1u, 3u, a % 3u == 0u), u32(r * 10.0)); }
 }
+// workshop shots: one quad that draws the whole burst, sized by the blast when there is one
+fn impactFx(p: vec3f, s: Stats, tt: u32, kind: u32, seed: u32) {
+  let L = u32(s.look); let big = s.blast > 0.2 && (kind == 3u || kind == 7u); let m = f32((L >> 18u) & 63u) * 0.1; let r = select(0.5 * m, s.blast * min(m, 1.3) * 0.8, big);
+  if (((L >> 8u) & 7u) != 0u && r > 0.0) { emitPart(p, vec3f(0), 9u, tt | (u32(min(r, 25.0) * 40.0) << 6u)); }
+  if (big) { if (near(p)) { stat(5u); } for (var a = 0u; a < 4u; a++) { let t = f32(a) * 1.57 + rnd(seed, a) * 1.5; let o = 1.0 + rnd(seed, a + 40u) * s.blast; emitPart(p, vec3f(cos(t) * o, 3.0 + rnd(seed, a + 20u) * s.blast * 1.5, sin(t) * o), 1u, u32(s.blast * 10.0)); } }
+}
 // a bolt with leaps left jumps to the closest other enemy
 fn leap(p: Proj, from_: Ent, s: Stats, team: u32) {
   let left = (p.info >> 17u) & 7u; if (left == 0u) { return; } let c = cellOf(p.pos.xz); var best = vec3f(0); var bd = 7.5;
@@ -265,7 +272,7 @@ fn leap(p: Proj, from_: Ent, s: Stats, team: u32) {
 }
 @compute @workgroup_size(64) fn projectiles(@builtin(global_invocation_id) g: vec3u) {
   var p = proj[g.x]; let kind = p.info & 15u; if (kind == 0u) { return; }
-  let team = (p.info >> 4u) & 15u; let s = ST[min(team, 3u) * NT + ((p.info >> 8u) & 255u)];
+  let team = (p.info >> 4u) & 15u; let tt = min(team, 3u) * NT + ((p.info >> 8u) & 255u); let s = ST[tt]; let own = s.look > 0.0 && kind != 6u;
   let by = select(NONE, P.possessed, (p.info & 0x10000u) != 0u); // credit shots of the controlled soldier
   if (kind == 4u) { boom(p.pos, s.blast, s.damage, s.knock, team, false, by); blastFx(p.pos, s.blast, g.x); proj[g.x].info = 0u; return; }
   if (kind == 5u) { boom(p.pos, s.blast, s.damage * p.life, s.knock, team, false, by);
@@ -283,10 +290,11 @@ fn leap(p: Proj, from_: Ent, s: Stats, team: u32) {
     }
     if (p.pos.y <= gy) { p.pos.y = gy; done = true; if (kind < 3u && g.x % 4u == 0u) { emitPart(p.pos, vec3f(0, 0.8, 0), 5u, 4u); } }
   }
-  p.life -= P.dt; if (kind == 3u && P.tick % 2u == 0u) { emitPart(p.pos, vec3f(0), 6u, 5u); }
+  p.life -= P.dt; if (kind == 3u && P.tick % 2u == 0u && !own) { emitPart(p.pos, vec3f(0), 6u, 5u); }
   if (kind == 6u) { emitPart(p.pos, vec3f(rnd(g.x, 1u) - 0.5, 1, rnd(g.x, 2u) - 0.5) * 2.0, 3u, 40u); emitPart(p.pos, vec3f(0, 0.5, 0), 6u, 30u); }
-  if (done && kind == 3u) { boom(p.pos, s.blast, s.damage, s.knock, team, false, by); blastFx(p.pos, s.blast, g.x); }
-  if (kind == 7u) { if (P.tick % 2u == 0u) { emitPart(p.pos, vec3f(0, 0.2, 0), 7u, u32(s.fx)); } if (done) { emitPart(p.pos, vec3f(0, 0.5, 0), 8u, u32(s.fx)); if (s.blast > 0.2) { boom(p.pos, s.blast, s.damage * 0.6, s.knock, team, false, by); } } }
+  if (done && kind == 3u) { boom(p.pos, s.blast, s.damage, s.knock, team, false, by); if (!own) { blastFx(p.pos, s.blast, g.x); } }
+  if (done && own) { impactFx(p.pos, s, tt, kind, g.x); }
+  if (kind == 7u) { if (P.tick % 2u == 0u && !own) { emitPart(p.pos, vec3f(0, 0.2, 0), 7u, u32(s.fx)); } if (done) { if (!own) { emitPart(p.pos, vec3f(0, 0.5, 0), 8u, u32(s.fx)); } if (s.blast > 0.2) { boom(p.pos, s.blast, s.damage * 0.6, s.knock, team, false, by); } } }
   if (done && kind == 6u) { boom(p.pos, 15.0, 700.0, 30.0, 9u, true, NONE); blastFx(p.pos, 15.0, g.x); blastFx(p.pos + vec3f(0, 2, 0), 10.0, g.x + 77u); }
   if (done || p.life <= 0.0) { p.info = 0u; }
   proj[g.x] = p;

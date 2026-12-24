@@ -5,11 +5,13 @@ import { TEAMS } from '../units';
 import { blank, Bone, BONE_KEYS, BONES, Built, buildLod, Char, decode, encode, euler, LOD_TRIS, m3, morph, Move, MOVES, LIMITS, newId, packRGB, part, Part, pivot, Shape, SHAPES, STYLES, statsOf, toEuler, V3 } from './model';
 import { basicPerson, LIBRARY } from './kits';
 import { aiPrompt, readAny } from './prompt';
+import { IMPACTS, packLook, ROUND, Shot, SHOTS, SHOT_LIMITS, SHOT_PRESETS, TRAILS } from './shot';
 import { FIT, Fit, fitModel, Raw, readModel } from './import';
 
-type Tool = 'move' | 'turn' | 'size' | 'paint'; type Pose = 'build' | 'idle' | 'walk' | 'attack' | 'fall'; type Tab = 'part' | 'rig' | 'power' | 'import';
+type Tool = 'move' | 'turn' | 'size' | 'paint'; type Pose = 'build' | 'idle' | 'walk' | 'attack' | 'fall'; type Tab = 'part' | 'rig' | 'power' | 'shot' | 'import';
 const el = <K extends keyof HTMLElementTagNameMap>(t: K, o: Record<string, any> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
 const SWATCH = ['#f3d6bd', '#d9a27c', '#a86f4a', '#6b4430', '#ffffff', '#c9b8a0', '#9aa0a8', '#26222a', '#4a2f22', '#7a5230', '#b23a2e', '#e0852f', '#e8c23c', '#4f8a4b', '#2f7f8f', '#345fa8', '#7a4fa3', '#d77fa0'];
+const SHOT_SWATCH = ['#ffffff', '#ffe36b', '#ffb02e', '#ff5a1e', '#ff2a3c', '#ff6fc8', '#d58bff', '#7a3bff', '#3f7dff', '#8fe6ff', '#35e0b0', '#7be03a', '#7a5230', '#c9ccd2', '#8a8178', '#26222a'];
 const cr3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a: number[], b: number[]): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /** Clipboard API first, then the older copy command, which embedded pages often still allow. */
@@ -29,7 +31,7 @@ export class Forge {
   }
   show(i: number) { this.active = true; this.root.hidden = false; this.load(i); }
   hide() { this.flush(); this.active = false; this.root.hidden = true; }
-  private load(i: number) { this.flush(); this.slot = i; const c = this.slots[i]; this.c = c ? { ...decode(encode({ ...c, mesh: null }))!, mesh: c.mesh } : basicPerson(); this.sel.clear(); this.hist = []; this.redo = []; this.raw = null; this.side = c ? 'list' : 'add'; this.dirty = true; if (!c) this.touch(false); this.draw(); this.frameView(); }
+  private load(i: number) { this.flush(); if (this.aside) { this.aside = false; this.pose = 'build'; if (this.tab === 'shot') this.tab = 'power'; } this.slot = i; const c = this.slots[i]; this.c = c ? { ...decode(encode({ ...c, mesh: null }))!, mesh: c.mesh } : basicPerson(); this.sel.clear(); this.hist = []; this.redo = []; this.raw = null; this.side = c ? 'list' : 'add'; this.dirty = true; if (!c) this.touch(false); this.draw(); this.frameView(); }
   private frameView() { const b = buildLod(this.c, 1, true); this.at = [0, b.height * .5, 0]; this.dist = Math.max(b.height, b.wide * .9) * 2.35; this.yaw = .5; this.pitch = .12; }
 
   // ---- history + saving ----
@@ -50,7 +52,7 @@ export class Forge {
     this.bar.replaceChildren(this.seg([['move', 'Move'], ['turn', 'Turn'], ['size', 'Size'], ['paint', 'Paint']], this.tool, k => { this.tool = k as Tool; if (k !== 'move' || this.pose !== 'build') this.setPose('build'); this.drawBar(); }), ...(this.tool === 'paint' ? [col] : []), this.seg([['build', 'Build'], ['idle', 'Idle'], ['walk', 'Walk'], ['attack', 'Attack'], ['fall', 'Fall']], this.pose, k => { this.setPose(k as Pose); this.drawBar(); }), el('div', { className: 'seg' }, ...TEAMS.map((t, i) => { const b = el('button', { className: 'dot', title: t.name + ' army colours', onclick: () => { this.team = i; this.drawBar(); } }); b.style.background = t.color; b.setAttribute('aria-label', t.name + ' army colours'); b.setAttribute('aria-pressed', String(this.team === i)); return b; })));
     this.tip.textContent = this.tool === 'paint' ? 'Click a part to colour it, or drag over an imported model to paint it.' : this.pose !== 'build' ? 'Switch to Build to edit.' : this.sel.size ? 'Drag the handles. Arrow keys nudge, Ctrl/Cmd+D duplicates.' : 'Click a part to select it. Drag to look around, wheel to zoom.';
   }
-  private setPose(p: Pose) { this.pose = p; this.t0 = this.time; this.dirty = true; }
+  private setPose(p: Pose) { if (this.aside && p !== 'attack') { this.aside = false; this.frameView(); } this.pose = p; this.t0 = this.time; this.dirty = true; }
   private drawLeft() {
     const body = el('div', { className: 'fscroll' });
     if (this.side === 'add') {
@@ -74,17 +76,17 @@ export class Forge {
   private tri(label: string, get: () => V3, set: (i: number, v: number) => void, step: number, names = ['X', 'Y', 'Z']) {
     const box = names.map((a, i) => { const n = el('input', { type: 'number', step: String(step), ariaLabel: `${label} ${a}`, title: a }); let on = false; n.oninput = () => { const v = parseFloat(n.value); if (!isFinite(v)) return; if (!on) { this.push(); on = true; } set(i, v); this.touch(); }; n.onchange = () => { on = false; }; const sync = () => { if (document.activeElement !== n) n.value = String(+get()[i].toFixed(3)); }; sync(); this.syncs.push(sync); return n; }); return el('div', { className: 'tr' }, el('span', { textContent: label }), ...box);
   }
-  private colours(get: () => string, set: (c: string) => void, teams = true) {
+  private colours(get: () => string, set: (c: string) => void, teams = true, swatch = SWATCH) {
     const live = (v: string, done: boolean) => { set(v); this.touch(); if (done) this.draw(); }, inp = el('input', { type: 'color', value: get().startsWith('#') ? get() : '#ffffff', ariaLabel: 'Any colour', id: 'f-colour' + this.syncs.length }); let on = false; inp.oninput = () => { if (!on) { this.push(); on = true; } this.paint = inp.value; live(inp.value, false); }; inp.onchange = () => { on = false; this.draw(); };
     const sw = (c: string, css: string, t: string) => { const b = el('button', { className: 'dot', title: t, onclick: () => { this.push(); if (c.startsWith('#')) this.paint = c; live(c, true); } }); b.style.background = css; b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', String(get().toLowerCase() === c)); return b; }, T = TEAMS[this.team].color;
-    return el('div', { className: 'cols' }, inp, ...(teams ? [sw('team', T, 'Army colour'), sw('dark', `color-mix(in srgb, ${T}, #000 45%)`, 'Army colour, dark'), sw('pale', `color-mix(in srgb, ${T}, #fff 55%)`, 'Army colour, pale')] : []), ...SWATCH.map(c => sw(c, c, c)));
+    return el('div', { className: 'cols' }, inp, ...(teams ? [sw('team', T, 'Army colour'), sw('dark', `color-mix(in srgb, ${T}, #000 45%)`, 'Army colour, dark'), sw('pale', `color-mix(in srgb, ${T}, #fff 55%)`, 'Army colour, pale')] : []), ...swatch.map(c => sw(c, c, c)));
   }
   private select(label: string, items: [string, string][], v: string, f: (k: string) => void) { const s = el('select', { ariaLabel: label, id: 'f-' + label.toLowerCase().replace(/\W+/g, '-') }, ...items.map(([k, n]) => el('option', { value: k, textContent: n, selected: k === v }))); s.onchange = () => f(s.value); return el('div', { className: 'rw' }, el('label', { textContent: label, htmlFor: s.id }), s); }
   private check(label: string, v: boolean, f: (b: boolean) => void) { const i = el('input', { type: 'checkbox', checked: v }); i.onchange = () => f(i.checked); return el('label', { className: 'ck' }, i, label); }
 
   private drawRight() {
-    const b = el('div', { className: 'fscroll' }), tabs = this.seg([['part', 'Part'], ['rig', 'Body'], ['power', 'Powers'], ['import', 'Import']], this.tab, k => { this.tab = k as Tab; this.draw(); });
-    if (this.tab === 'part') this.panelPart(b); if (this.tab === 'rig') this.panelRig(b); if (this.tab === 'power') this.panelPower(b); if (this.tab === 'import') this.panelImport(b); const keep = this.right.dataset.tab === this.tab ? this.right.querySelector('.fscroll')?.scrollTop ?? 0 : 0; this.right.dataset.tab = this.tab; this.right.replaceChildren(tabs, b); b.scrollTop = keep;
+    const b = el('div', { className: 'fscroll' }), tabs = this.seg([['part', 'Part'], ['rig', 'Body'], ['power', 'Powers'], ['shot', 'Shot'], ['import', 'Import']], this.tab, k => { this.tab = k as Tab; if (this.aside && k !== 'shot' && k !== 'power') this.setPose('build'); this.draw(); if (k === 'shot' && statsOf(this.c).range > 0) this.watch(); });
+    if (this.tab === 'part') this.panelPart(b); if (this.tab === 'rig') this.panelRig(b); if (this.tab === 'power') this.panelPower(b); if (this.tab === 'shot') this.panelShot(b); if (this.tab === 'import') this.panelImport(b); const keep = this.right.dataset.tab === this.tab ? this.right.querySelector('.fscroll')?.scrollTop ?? 0 : 0; this.right.dataset.tab = this.tab; this.right.replaceChildren(tabs, b); b.scrollTop = keep;
   }
   private panelPart(b: HTMLElement) {
     const ps = this.picked, p = ps[0]; if (!p) { b.append(el('p', { textContent: 'Select a part to change its shape, place, colour and joint. Or add one from the left.' })); return; } const all = (f: (q: Part) => void) => { for (const q of this.picked) f(q); };
@@ -111,7 +113,19 @@ export class Forge {
   }
   private panelPower(b: HTMLElement) {
     const w = this.c.power, st = STYLES.find(s => s.kind === w.kind)!, R = (l: string, k: keyof typeof w, lo: number, hi: number, s: number) => this.row(l, () => this.c.power[k], v => { this.c.power[k] = v; }, lo, hi, s, LIMITS[k]);
-    b.append(this.select('Fighting style', STYLES.map(s => [String(s.kind), s.name]), String(w.kind), k => this.edit(() => { this.c.power.kind = +k; })), el('p', { textContent: st.note + '.' }), this.check('Flies', !!w.fly, v => this.edit(() => { this.c.power.fly = +v; })), R('Health', 'hp', 1, 3000, 1), R('Damage', 'damage', 1, 400, 1), R('Seconds per attack', 'period', .3, 8, .1)); b.append(st.ranged ? R('Range', 'range', 10, 180, 1) : R('Reach', 'reach', .5, 5, .1), R('Speed', 'speed', .5, 16, .1), R('Armour', 'armor', 0, 50, 1), R('Knockback', 'knock', 0, 24, .5)); if ([3, 4, 5, 8].includes(w.kind)) b.append(R('Blast radius', 'blast', 0, 10, .1)); if (w.kind === 8) b.append(R('Leaps to more enemies', 'chain', 0, 7, 1)); if (st.ranged) b.append(el('h3', { textContent: 'Bolt colour' }), this.colours(() => this.c.fx, v => { this.c.fx = v; }, false));
+    b.append(this.select('Fighting style', STYLES.map(s => [String(s.kind), s.name]), String(w.kind), k => this.edit(() => { this.c.power.kind = +k; })), el('p', { textContent: st.note + '.' }), this.check('Flies', !!w.fly, v => this.edit(() => { this.c.power.fly = +v; })), R('Health', 'hp', 1, 3000, 1), R('Damage', 'damage', 1, 400, 1), R('Seconds per attack', 'period', .3, 8, .1)); b.append(st.ranged ? R('Range', 'range', 10, 180, 1) : R('Reach', 'reach', .5, 5, .1), R('Speed', 'speed', .5, 16, .1), R('Armour', 'armor', 0, 50, 1), R('Knockback', 'knock', 0, 24, .5)); if ([3, 4, 5, 8].includes(w.kind)) b.append(R('Blast radius', 'blast', 0, 10, .1)); if (w.kind === 8) b.append(R('Leaps to more enemies', 'chain', 0, 7, 1)); if (st.ranged) b.append(el('button', { textContent: 'Change how its shots look', onclick: () => { this.tab = 'shot'; this.drawRight(); this.watch(); } }));
+  }
+  /** Changing a shot starts the attack loop, seen from the side, so the change is visible straight away. */
+  private watch() { if (this.aside) return; this.setPose('attack'); this.aside = true; const h = this.built.height; this.yaw = -1.25; this.pitch = .08; this.at = [0, h * .55, h * .72]; this.dist = h * Math.max(2.7, 4.7 * this.over.clientHeight / Math.max(1, this.over.clientWidth)); this.drawBar(); }
+  private aside = false;
+  private panelShot(b: HTMLElement) {
+    if (!STYLES.find(s => s.kind === this.c.power.kind)!.ranged) { b.append(el('h3', { textContent: 'Shot' }), el('p', { textContent: 'This character does not shoot. Pick a shooting style to design its shots.' }), el('div', { className: 'chips' }, ...STYLES.filter(s => s.ranged).map(s => el('button', { textContent: s.name, onclick: () => { this.edit(() => { this.c.power.kind = s.kind; }); this.watch(); } })))); return; }
+    const s = this.c.shot, live = (f: () => void) => { this.edit(f); this.watch(); }, R = (l: string, k: keyof typeof SHOT_LIMITS, lo: number, hi: number, step: number) => this.row(l, () => this.c.shot[k], v => { this.c.shot[k] = v; this.watch(); }, lo, hi, step, SHOT_LIMITS[k] as unknown as [number, number]), colour = (title: string, get: () => string, set: (v: string) => void) => { const d = el('div', {}, el('h3', { textContent: title }), this.colours(get, set, false, SHOT_SWATCH)); d.addEventListener('click', () => this.watch()); d.addEventListener('input', () => this.watch()); return d; };
+    const pick = <K extends 'shape' | 'trail' | 'impact'>(l: string, k: K, o: Record<string, string>) => this.select(l, Object.entries(o), s[k], v => live(() => { this.c.shot[k] = v as Shot[K]; }));
+    b.append(el('h3', { textContent: 'Shot' }), el('p', { textContent: 'Start from a ready-made shot, then change anything below.' }), el('div', { className: 'chips' }, ...SHOT_PRESETS.map(p => el('button', { textContent: p.name, onclick: () => live(() => { this.c.fx = p.fx; this.c.shot = { ...p.shot }; }) }))), pick('Shape', 'shape', SHOTS));
+    if (s.shape === 'auto') { if (this.c.power.kind === 8) b.append(colour('Colour', () => this.c.fx, v => { this.c.fx = v; })); else b.append(el('p', { textContent: 'The plain look of this fighting style. Choose another shape to set its colours, size, trail and impact.' })); return; }
+    b.append(colour('Colour', () => this.c.fx, v => { this.c.fx = v; }), colour('Second colour', () => this.c.shot.color2, v => { this.c.shot.color2 = v; }), this.check('Glows', s.glow, v => live(() => { this.c.shot.glow = v; })), R('Width in metres', 'size', .05, 2.5, .05), ROUND.includes(s.shape) ? R('Turns per second', 'spin', -6, 6, .1) : R('Length, in widths', 'length', .4, 12, .1), el('p', { textContent: 'Size only changes the look, not what the shot hits.' }));
+    b.append(pick('Trail', 'trail', TRAILS)); if (s.trail !== 'none') b.append(R('Trail length', 'trailLen', .2, 8, .1)); b.append(pick('Impact', 'impact', IMPACTS)); if (s.impact !== 'none') b.append(R('Impact size', 'impactSize', .2, 5, .1));
   }
   private panelImport(b: HTMLElement) {
     const f = el('input', { type: 'file', accept: '.glb,.gltf,.obj', id: 'forge-file' }), msg = el('p', { role: 'status' }); f.onchange = async () => { const file = f.files?.[0]; if (!file) return; msg.textContent = 'Reading the model…'; try { this.raw = await readModel(file); this.fit = { ...FIT }; this.push(); this.c.mesh = null; if (this.untouched()) this.c.parts = []; this.applyFit(); this.setPose('build'); this.touch(); this.draw(); this.frameView(); } catch (e: any) { msg.textContent = e?.message ?? 'That file could not be read.'; } };
@@ -183,7 +197,12 @@ export class Forge {
     if (!this.active) return; this.time += dt; if (this.dirty) { this.dirty = false; this.built = buildLod(this.c, 0, this.pose === 'build'); this.ren.studioMesh(this.cv, this.built.verts); const n = this.built.tris; this.meter.textContent = `${n.toLocaleString('en-US')} of ${LOD_TRIS[0].toLocaleString('en-US')} triangles` + (n > LOD_TRIS[0] * .94 && this.c.parts.length > 20 ? ', full: small parts may drop out' : ''); }
     const w = this.over.clientWidth, h = this.over.clientHeight; if (w < 2 || h < 2) return; const cp = Math.cos(this.pitch); this.eye = [this.at[0] + Math.sin(this.yaw) * cp * this.dist, this.at[1] + Math.sin(this.pitch) * this.dist, this.at[2] + Math.cos(this.yaw) * cp * this.dist]; this.vp = mul(persp(.5, w / h, .02), lookDir(this.eye, sub(this.at, this.eye)));
     const s = { ...statsOf(this.c), height: this.built.height, radius: .4 }, t = this.time - this.t0, walk = this.pose === 'walk', cyc = Math.max(s.period, .9); if (walk || s.fly) this.phase += dt * (walk ? s.speed * 2.6 / .95 * .55 : 9); const swing = this.pose === 'attack' ? s.period - Math.min(s.period, t % cyc) : 0;
-    this.ren.studio(this.vp, this.eye, { phase: this.phase, speed: walk ? s.speed : 0, cd: swing, deadT: this.t0, dead: this.pose === 'fall', y: 0 }, this.time, this.team, this.pose === 'build' ? { ...s, fly: 0 } : s); this.drawOver(w, h);
+    this.ren.studio(this.vp, this.eye, { phase: this.phase, speed: walk ? s.speed : 0, cd: swing, deadT: this.t0, dead: this.pose === 'fall', y: 0 }, this.time, this.team, this.pose === 'build' ? { ...s, fly: 0 } : s, this.pose === 'attack' && s.range > 0 ? this.shotNow(s, t, cyc) : null); this.drawOver(w, h);
+  }
+  /** One shot per attack, slowed down so it can be seen, scaled from battle size to the size of the figure on screen. */
+  private shotNow(s: ReturnType<typeof statsOf>, t: number, cyc: number) {
+    const H = this.built.height, k = H / this.c.height; s.look = packLook(this.c.shot, k); s.shotSize *= k; s.blast = Math.min(s.blast * k, H * .6); const wind = Math.min(s.period * .35, .45), dur = Math.min(1.1, cyc - wind - .1), D = H * 1.2, vel = D / dur, z0 = s.radius + .3 * k, y = H * .75, age = t % cyc - wind, hit = age >= dur ? this.time - age + dur : t > cyc ? this.time - age + dur - cyc : 0;
+    return { pos: [0, y, z0 + vel * Math.max(age, 0)], vel, age: age < dur ? age : -1, hit: [0, y, z0 + D], hitT: hit, k };
   }
   private drawOver(w: number, h: number) {
     const k = Math.min(devicePixelRatio || 1, 2); for (const c of [this.back, this.over]) if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); } const g = this.back.getContext('2d')!, x = this.over.getContext('2d')!; g.setTransform(k, 0, 0, k, 0, 0); x.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); x.clearRect(0, 0, w, h);

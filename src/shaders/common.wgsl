@@ -5,7 +5,8 @@ struct Proj { pos: vec3f, info: u32, vel: vec3f, life: f32 }
 struct Part { pos: vec3f, t0: f32, vel: vec3f, info: u32 } // info: kind | team<<8
 struct Stats { hp: f32, damage: f32, period: f32, reach: f32, range: f32, speed: f32, armor: f32, blast: f32,
   radius: f32, height: f32, mass: f32, antiLarge: f32, shotSpeed: f32, kind: f32, knock: f32, accel: f32,
-  fly: f32, fx: f32, chain: f32, pad: f32 } // fx: 24-bit effect colour
+  fly: f32, fx: f32, chain: f32, look: f32, shotSize: f32, shotLen: f32, fx2: f32, shotSpin: f32 } // fx, fx2: 24-bit effect colours
+// look, for workshop shots: shape 0-3 | glows 4 | trail 5-7 | impact 8-10 | trail length 11-17 in 0.1 m | impact size 18-23 in tenths. 0 is the plain shot of the fighting style.
 const NT = 16u; // 10 built in, 6 made in the workshop
 const HALF = 512.0;
 fn rgb24(x: u32) -> vec3f { return vec3f(f32((x >> 16u) & 255u), f32((x >> 8u) & 255u), f32(x & 255u)) / 255.0; }

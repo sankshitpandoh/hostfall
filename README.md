@@ -35,7 +35,8 @@ Open it from the title page, or with **Create a character** while setting up. Th
 - **Add**: basic shapes, plates and spun outlines you draw yourself, and a library of ready-made parts.
 - **Part**: place, turn, size, taper, bulge, bend, twist, roundness, colour, finish (matte, metal, glow), mirroring, the joint it moves with, and whether it turns at its own top end.
 - **Body**: proportions, battlefield height, attack motion and joint positions.
-- **Powers**: fighting style, flight, health, damage, range, bolt colour, and leaps between enemies.
+- **Powers**: fighting style, flight, health, damage, range, and leaps between enemies.
+- **Shot**: how arrows, bullets, bolts and shells look. Eleven shapes, two colours, glow, size, length or spin, four trails and four impacts, twelve ready-made shots, and a live preview. Looks only: hits work the same whatever the size.
 - **Import**: a `.glb`, `.gltf` (self-contained) or `.obj` model. It is simplified to 6,000 triangles and given joints from its skeleton, or from where the limbs sit. Compressed (Draco, Meshopt) files are not supported, and the model's own animations are not used. Use models you made or have permission to use.
 - **Make with AI**: copy a set of instructions into any AI chat, add the character you want at the end, then load the file or paste the reply. It opens in a free slot as ordinary parts.
 - **Share**: copy a character as text, or paste one in.

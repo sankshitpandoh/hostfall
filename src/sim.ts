@@ -2,7 +2,7 @@ import common from './shaders/common.wgsl?raw';
 import simSrc from './shaders/sim.wgsl?raw';
 import navSrc from './shaders/nav.wgsl?raw';
 import { HN, Terrain } from './terrain';
-import { NT, NTEAMS, STAT_KEYS, UnitStats } from './units';
+import { NT, NTEAMS, STAT_KEYS, STATS_LEN, UnitStats } from './units';
 
 export const UNIT_BYTES = 64, HDR = 128, DT = 1 / 30, NPROJ = 131072, NPART = 65536;
 export interface Order { kind: 0 | 1 | 2; x: number; z: number }
@@ -18,7 +18,8 @@ export async function shader(device: GPUDevice, code: string, label: string) {
 
 export class Sim {
   units!: GPUBuffer; snap!: GPUBuffer; proj!: GPUBuffer; parts!: GPUBuffer; stats!: GPUBuffer; hmap!: GPUTexture;
-  count = 0; time = 0; tick = 0; orders: Order[] = Array.from({ length: NTEAMS }, () => ({ kind: 0, x: 0, z: 0 }));
+  /** True when any unit has a workshop shot, so battles without them skip that drawing pass. */
+  looks = false; count = 0; time = 0; tick = 0; orders: Order[] = Array.from({ length: NTEAMS }, () => ({ kind: 0, x: 0, z: 0 }));
   injectAt: number[] | null = null; counts: Counts | null = null; unitView: { pos: number[]; hp: number; yaw: number; state: number; cd: number } | null = null;
   private grid!: GPUBuffer; private sorted!: GPUBuffer; private hits!: GPUBuffer; private flow!: GPUBuffer; private flowB!: GPUBuffer; private cost!: GPUBuffer; private params!: GPUBuffer;
   private pipes: Record<string, GPUComputePipeline> = {}; private relax!: GPUComputePipeline; private bg!: GPUBindGroup; private navBg!: GPUBindGroup[];
@@ -32,7 +33,7 @@ export class Sim {
     this.flow = B(16384 * NTEAMS * 32); this.flowB = B(16384 * NTEAMS * 32); this.cost = B(16384 * 4);
     this.proj = B(NPROJ * 32); this.parts = B(NPART * 32);
     const U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
-    this.params = d.createBuffer({ size: 144, usage: U }); this.stats = d.createBuffer({ size: NTEAMS * NT * 80, usage: U });
+    this.params = d.createBuffer({ size: 144, usage: U }); this.stats = d.createBuffer({ size: NTEAMS * NT * STATS_LEN * 4, usage: U });
     this.hmap = d.createTexture({ size: [HN, HN], format: 'rg32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     const vis = GPUShaderStage.COMPUTE, st = { buffer: { type: 'storage' as const } };
     const layout = d.createBindGroupLayout({ entries: [
@@ -54,8 +55,8 @@ export class Sim {
     this.device.queue.writeBuffer(this.cost, 0, t.nav as BufferSource);
   }
   setStats(all: UnitStats[][]) {
-    const a = new Float32Array(NTEAMS * NT * 20);
-    all.forEach((team, t) => team.forEach((s, u) => STAT_KEYS.forEach((k, i) => a[(t * NT + u) * 20 + i] = s[k])));
+    const a = new Float32Array(NTEAMS * NT * STATS_LEN); this.looks = all.some(team => team.some(s => s.look > 0));
+    all.forEach((team, t) => team.forEach((s, u) => STAT_KEYS.forEach((k, i) => a[(t * NT + u) * STATS_LEN + i] = s[k] ?? 0)));
     this.device.queue.writeBuffer(this.stats, 0, a);
   }
   /** Load a fresh battle. `alive` is per team*NT+type. */

@@ -163,7 +163,7 @@ struct GO { @builtin(position) clip: vec4f, @location(0) c: vec3f, @location(1) 
 struct PO { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) c: vec4f, @location(2) @interpolate(flat) m: vec2f, @location(3) w: vec3f }
 const Q = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, -1), vec2f(1, 1), vec2f(-1, 1));
 @vertex fn vsProj(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> PO {
-  let p = proj[vis[base.x + ii]]; let k = p.info & 15u; let q = Q[vi]; let at = p.pos - p.vel * (1.0 - F.sun.w) / 30.0; let v = normalize(p.vel + vec3f(0, 1e-4, 0)); let to = normalize(F.cam.xyz - at); let side = normalize(cross(v, to)); var o: PO; let px = distance(at, F.cam.xyz) / F.view.z;
+  let p = proj[vis[base.x + ii]]; let k = p.info & 15u; if (vi > 5u || (k != 6u && ST[((p.info >> 4u) & 3u) * NT + ((p.info >> 8u) & 255u)].look > 0.0)) { var no: PO; no.clip = vec4f(0, 0, -2, 1); return no; } let q = Q[vi]; let at = p.pos - p.vel * (1.0 - F.sun.w) / 30.0; let v = normalize(p.vel + vec3f(0, 1e-4, 0)); let to = normalize(F.cam.xyz - at); let side = normalize(cross(v, to)); var o: PO; let px = distance(at, F.cam.xyz) / F.view.z;
   var len = 0.45; var wid = max(0.022, px * 0.7); o.c = vec4f(0.16, 0.1, 0.06, 1); o.m = vec2f(0, 0);
   if (k == 2u) { len = 1.5; wid = max(0.03, px * 0.8); o.c = vec4f(1.6, 1.1, 0.5, 0.9); } if (k == 3u) { len = 0.42; wid = 0.42; o.c = vec4f(2.0, 0.6, 0.15, 1); o.m.x = 1.0; } if (k == 7u) { len = 0.55; wid = max(0.2, px * 1.4); o.c = vec4f(glowTint(ST[((p.info >> 4u) & 3u) * NT + ((p.info >> 8u) & 255u)].fx) * 1.7 + 0.04, 0.9); o.m.x = 1.0; } if (k == 6u) { len = 5.5; wid = 2.6; o.c = vec4f(2.6, 1.0, 0.3, 1); o.m.x = 1.0; }
   o.w = at + v * q.y * len + side * q.x * wid; o.uv = q; o.clip = F.vp * vec4f(o.w, 1); return o;
@@ -171,6 +171,7 @@ const Q = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, -1
 @vertex fn vsPart(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> PO {
   let p = parts[ii]; let t = F.cam.w - p.t0; let k = p.info & 255u; let arg = f32(p.info >> 8u); let q = Q[vi]; let r = hash1(ii * 13u + 5u); var o: PO; o.uv = q; o.m = vec2f(1, 0);
   var life = 0.7; if (k == 1u) { life = 1.6; } if (k == 2u) { life = 1.6; } if (k == 3u) { life = 0.8; } if (k == 4u) { life = 0.32; } if (k == 5u) { life = 1.8; } if (k == 6u) { life = 1.3; }
+  if (k == 9u) { life = 0.55; if (((u32(ST[arg9(p.info)].look) >> 8u) & 7u) == 4u) { life = 1.3; } }
   if (p.t0 <= 0.0 || t < 0.0 || t > life) { o.clip = vec4f(0, 0, -2, 1); return o; } let f = t / life; var at = p.pos + p.vel * t; var sz = 0.07; let sun = F.sunCol.rgb;
   if (k == 0u) { at.y -= 5.0 * t * t; at = vec3f(at.x + (r - 0.5) * t, at.y, at.z + (fract(r * 7.0) - 0.5) * t); sz = 0.07 * (1.0 - f * 0.5); o.c = vec4f(lin(F.teams[u32(arg) & 3u].rgb) * 1.3 + 0.04, 1); o.m = vec2f(0, 0); }
   if (k == 1u) { at.y -= 6.0 * t * t; sz = 0.12 + r * 0.02 * arg * 0.3; o.c = vec4f(lin(F.low.rgb) * 0.45, 1.0 - f * f); o.m.x = 0.0; }
@@ -180,6 +181,79 @@ const Q = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, -1
   if (k == 5u) { at = p.pos + p.vel * (1.0 - exp(-t * 2.2)) * 0.5; sz = arg * 0.035 * (0.5 + f * 1.4); at.y += sz * 0.4; o.c = vec4f(mix(lin(F.low.rgb), vec3f(0.5, 0.42, 0.33), 0.6) * (0.5 + sun * 0.6), 0.34 * (1.0 - f)); }
   if (k == 6u) { at += vec3f(0.4, 0.7, 0.1) * t; sz = arg * 0.05 * (0.6 + f * 1.8); o.c = vec4f(vec3f(0.24, 0.22, 0.22), 0.4 * (1.0 - f)); }
   if (k == 7u || k == 8u) { let tint = glowTint(f32(p.info >> 8u)); let L = select(0.35, 0.4, k == 8u); if (t > L) { o.clip = vec4f(0, 0, -2, 1); return o; } let g = 1.0 - t / L; sz = select(0.16 * g + 0.03, 0.3 + (1.0 - g) * 0.8, k == 8u); o.c = vec4f((tint * 1.25 + 0.02) * g, 0.45 * g); }
-  let z = normalize(F.cam.xyz - at); let x = normalize(cross(vec3f(0, 1, 0), z)); let y = cross(z, x); let a = r * 6.28 + t * (r - 0.5) * 8.0 * (1.0 - o.m.x); let c = cos(a); let s = sin(a); o.w = at + (x * (q.x * c - q.y * s) + y * (q.x * s + q.y * c)) * sz; o.clip = F.vp * vec4f(o.w, 1); return o;
+  if (k == 9u) { // the burst of a workshop shot: m.x is 1 + pattern, m.y how far along it is
+    let s = ST[arg9(p.info)]; let L = u32(s.look); let kind = (L >> 8u) & 7u; let R = f32(p.info >> 14u) / 40.0; let glow = (L & 16u) != 0u; o.m = vec2f(1.0 + f32(kind), f);
+    sz = R * select(select(1.0, 0.35 + 0.65 * sqrt(f), kind == 1u), 0.55 + 0.6 * sqrt(f), kind == 4u); if (kind == 4u) { at.y += R * 0.4 * f; }
+    let c = mix(shotTint(s.fx, glow), shotTint(s.fx2, glow), smoothstep(0.1, 0.7, f)); o.c = vec4f(c, select(0.9, 0.35, glow && kind != 4u)); }
+  let z = normalize(F.cam.xyz - at); let x = normalize(cross(vec3f(0, 1, 0), z)); let y = cross(z, x); let a = r * 6.28 + t * (r - 0.5) * 8.0 * (1.0 - min(o.m.x, 1.0)); let c = cos(a); let s = sin(a); o.w = at + (x * (q.x * c - q.y * s) + y * (q.x * s + q.y * c)) * sz; o.clip = F.vp * vec4f(o.w, 1); return o;
 }
-@fragment fn fsPart(i: PO) -> @location(0) vec4f { var a = 1.0; if (i.m.x > 0.5) { a = 1.0 - smoothstep(0.35, 1.0, length(i.uv)); } if (a < 0.01) { discard; } let c = tone(fog(i.c.rgb, i.w)).rgb; return vec4f(c * a * clamp(i.c.a + step(1.0, max(i.c.r, i.c.g)), 0.0, 1.0), a * i.c.a); }
+@fragment fn fsPart(i: PO) -> @location(0) vec4f { if (i.m.x > 1.5) { let b = burst(i.uv, u32(i.m.x + 0.5), i.m.y, i.c.rgb); if (b.a < 0.01) { discard; } return vec4f(tone(fog(b.rgb, i.w)).rgb * b.a, b.a * i.c.a); } var a = 1.0; if (i.m.x > 0.5) { a = 1.0 - smoothstep(0.35, 1.0, length(i.uv)); } if (a < 0.01) { discard; } let c = tone(fog(i.c.rgb, i.w)).rgb; return vec4f(c * a * clamp(i.c.a + step(1.0, max(i.c.r, i.c.g)), 0.0, 1.0), a * i.c.a); }
+
+// ---- workshop shots -----------------------------------------------------------------
+// Two quads per shot: the trail (0-5), then the body (6-11), both drawn in the fragment shader. Shape numbers follow SHOTS in forge/shot.ts.
+struct ShotO { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) c1: vec3f, @location(2) @interpolate(flat) c2: vec3f,
+  @location(3) @interpolate(flat) k: vec4f, /* shape, or 16 + trail ; glows ; seed ; half length over half width */
+  @location(4) @interpolate(flat) d: vec4f, /* body: light in the quad's own axes ; trail: length, metres flown, half width */ @location(5) w: vec3f }
+fn arg9(info: u32) -> u32 { return (info >> 8u) & 63u; }
+fn shotTint(x: f32, glow: bool) -> vec3f { if (glow) { return glowTint(x) * 1.7 + 0.02; } return lin(rgb24(u32(x))) * (F.sunCol.rgb * 0.7 + 0.3); }
+@vertex fn vsShot(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> ShotO {
+  let id = vis[base.x + ii]; let p = proj[id]; let kind = p.info & 15u; let s = ST[((p.info >> 4u) & 3u) * NT + ((p.info >> 8u) & 255u)]; let L = u32(s.look); var o: ShotO; o.clip = vec4f(0, 0, -2, 1);
+  if (L == 0u || kind == 6u) { return o; }
+  let shape = L & 15u; let glow = (L & 16u) != 0u; let trail = (L >> 5u) & 7u; let q = Q[vi % 6u]; let at = p.pos - p.vel * (1.0 - F.sun.w) / 30.0; let speed = length(p.vel); let v = (p.vel + vec3f(0, 1e-4, 0)) / max(speed, 1e-3);
+  let far = distance(at, F.cam.xyz); let to = (F.cam.xyz - at) / max(far, 1e-3); let hw = max(s.shotSize * 0.5, far / F.view.z * 1.3); let seed = hash1(id * 7u + 3u);
+  let sx = normalize(cross(select(vec3f(0, 1, 0), vec3f(1, 0, 0), abs(to.y) > 0.99), to)); let sy = cross(to, sx);
+  let flat_ = v - to * dot(v, to); let sn = length(flat_); let along = select(sy, flat_ / max(sn, 1e-3), sn > 0.03);
+  o.c1 = shotTint(s.fx, glow); o.c2 = shotTint(s.fx2, glow); o.k = vec4f(f32(shape), select(0.0, 1.0, glow), seed, 1.0); o.uv = q;
+  if (vi < 6u) {
+    let leapt = kind == 7u && ((p.info >> 17u) & 7u) < u32(clamp(s.chain, 0.0, 7.0)); // a leap starts with half a second to live
+    let flown = speed * (select(select(9.0, 4.0, kind == 7u), 0.5, leapt) - p.life + F.sun.w / 30.0); let T = min(f32((L >> 11u) & 127u) * 0.1, flown); if (trail == 0u || T < 0.05) { return o; }
+    let wide = hw * select(0.85, 1.35, trail > 1u); let y = q.y * 0.5 + 0.5; let side = normalize(cross(along, to)); o.uv = vec2f(q.x, y); o.k.x = 16.0 + f32(trail); o.d = vec4f(T, flown, wide, 0); o.w = at - v * T * y + side * q.x * wide;
+  } else {
+    let round = shape == 4u || shape == 5u || shape == 10u || shape == 11u; let hl = min(hw * select(s.shotLen, 1.0, round), 4.0); let h = max(hl * sn, min(hl, hw)); var up = along;
+    if (round) { let a = F.cam.w * s.shotSpin * 6.2832 + select(0.0, seed * 6.28, s.shotSpin != 0.0 || shape == 11u); up = sy * cos(a) + sx * sin(a); }
+    let side = cross(up, to); o.k.w = h / hw; o.uv = vec2f(q.x * 1.5, q.y * (o.k.w + 0.5)); o.d = vec4f(dot(F.sun.xyz, side), dot(F.sun.xyz, up), dot(F.sun.xyz, to), 0); o.w = at + (side * o.uv.x + up * o.uv.y) * hw;
+  }
+  o.clip = F.vp * vec4f(o.w, 1); return o;
+}
+// distance to the outline in half widths, how much of the second colour, and a bulge for shading
+fn shotShape(shape: u32, q: vec2f, L: f32, seed: f32) -> vec3f {
+  let y = q.y / L; let ax = abs(q.x); let r = length(q); let t = F.cam.w;
+  switch shape {
+    case 1u: { let e = length(vec2f(q.x, max(abs(q.y) - max(L - 1.0, 0.0), 0.0) / min(L, 1.0))); return vec3f(e - 1.0, smoothstep(0.35, 1.0, e), 1.0); }
+    case 2u: { let tip = min(1.2, L); let shaft = max(ax - 0.13, abs(q.y + tip * 0.5) - L + tip * 0.5); let head = max((ax - 0.62 * (L - q.y) / tip) * 0.85, L - tip - q.y); let vane = max(max(ax - 0.6, -(q.y + L)), max(q.y + L - tip * 0.8 - (0.6 - ax) * -0.6, 0.05 - ax)); let d = min(head, vane); return vec3f(min(shaft, d), select(0.0, 1.0, d < shaft), 0.4); }
+    case 3u: { let e = length(vec2f(q.x, max(abs(q.y) - max(L - 0.5, 0.0), 0.0))); return vec3f(e - 0.5, smoothstep(0.1, 0.5, e), 1.0); }
+    case 4u: { let a = abs(fract(atan2(q.x, q.y) / 1.2566 + 0.5) - 0.5) * 1.2566; let e = vec2f(cos(a), sin(a)) * r - vec2f(1, 0); let n = vec2f(0.468, 0.884); return vec3f(dot(e, n), smoothstep(0.2, 0.75, r), 0.2); }
+    case 5u: { let e = abs(r - 0.78); return vec3f(e - 0.2, smoothstep(0.02, 0.2, e), 0.3); }
+    case 6u: { let e = vec2f(q.x, y); let d = select(max(length(e) - 1.0, 0.95 - length(e + vec2f(0, 0.5))), length(vec2f(ax - 0.94, y + 0.35)), y < -0.35); return vec3f(d * min(L, 1.0), smoothstep(0.75, 0.2, y + 0.45 * ax), 0.3); }
+    case 7u: { let k = select(0.45, 1.0, y > 0.25); let d = (ax + max(abs(y - 0.25) - 0.0, 0.0) / select(1.25, 0.75, y > 0.25) - 1.0) * 0.75; return vec3f(d, select(0.15, 0.75, q.x > 0.0) * k + select(0.0, 0.25, ax < 0.16), 0.0); }
+    case 8u: { let front = max(L - 1.0, 0.0); let h = clamp((front - q.y) / max(front + L, 0.2), 0.0, 1.0); let wob = (vn(vec2f(q.y * 1.3 + t * 11.0, seed * 40.0)) - 0.5) * 1.3 * h; let w = pow(1.0 - h, 0.75) * (1.0 + (vn(vec2f(q.y * 2.4 + t * 16.0, seed * 90.0 + select(0.0, 7.0, q.x > wob))) - 0.5) * 0.7 * smoothstep(0.0, 0.3, h));
+      let d = select(max(abs(q.x - wob) - w, -(q.y + L)), length(vec2f(q.x, (q.y - front) / min(L, 1.0))) - 1.0, q.y > front); return vec3f(d, clamp(h * 1.1 + smoothstep(-0.5, 0.0, d) * 0.6, 0.0, 1.0), 1.0); }
+    case 9u: { let g = (q.y + L) * 1.1; let j = floor(g); let step_ = floor(t * 16.0) * 17.0 + seed * 900.0; let x0 = mix(h2(vec2f(j, step_)), h2(vec2f(j + 1.0, step_)), fract(g)) * 1.5 - 0.75; let end = 1.0 - smoothstep(0.55, 1.0, abs(y)); let d = max(abs(q.x - x0 * end) * 0.72 - 0.11 * end, 0.0) + max(abs(q.y) - L * 0.94, 0.0) + min(abs(q.x - x0 * end) * 0.72 - 0.11 * end, 0.0); return vec3f(d, smoothstep(-0.1, 0.02, d), 0.0); }
+    case 10u: { let a = atan2(q.x, q.y) + r * 0.7; let c = abs(cos(a * 2.0)); let d = (r - mix(0.34, 1.0, pow(c, 5.0))) * 0.55; return vec3f(max(d, 0.14 - r), select(0.0, 1.0, r < 0.34), 0.2); }
+    default: { let a = atan2(q.x, q.y); let n = 0.86 + 0.1 * sin(a * 3.0 + seed * 30.0) + 0.07 * sin(a * 5.0 + seed * 70.0); return vec3f(r - n, smoothstep(0.42, 0.62, vn(q * 2.6 + seed * 60.0)) * 0.8, 1.0); }
+  }
+}
+@fragment fn fsShot(i: ShotO) -> @location(0) vec4f {
+  let fw = max(length(fwidth(i.uv)) * 0.6, 0.004); let glow = i.k.y > 0.5; let seed = i.k.z; var c = i.c1; var a = 0.0; var op = 0.9;
+  if (i.k.x > 16.5) { // trail: uv.y is 0 at the shot, 1 at the far end ; s stays put in the world
+    let kind = u32(i.k.x - 15.5); let x = i.uv.x; let y = i.uv.y; let ax = abs(x); let W = max(i.d.z, 0.02); let s = (i.d.y - y * i.d.x) / W; c = mix(i.c1, i.c2, y); op = select(0.8, 0.4, glow);
+    if (kind == 1u) { let w = 1.0 - y * 0.75; a = pow(clamp(1.0 - ax / w, 0.0, 1.0), 1.3) * pow(1.0 - y, 1.2) * 0.9; }
+    if (kind == 2u) { let n = vn(vec2f(x * 1.6 + seed * 50.0, s * 1.1)) * 0.65 + vn(vec2f(x * 3.7, s * 2.6 + seed * 20.0)) * 0.35; let w = mix(0.4, 1.0, sqrt(y)); a = smoothstep(1.0, 0.25, ax / w + (n - 0.3) * 0.9) * (1.0 - y) * 0.75; c = mix(mix(i.c1, i.c2, smoothstep(0.0, 0.35, y)), i.c2, 0.3) * (0.7 + n * 0.5); op = 0.85; }
+    if (kind == 3u) { let g = vec2f(x * 2.0, s * 1.6 + h2(vec2f(floor(x * 2.0), seed * 77.0)) * 5.0); let j = floor(g); let h = h2(j + seed * 91.0); let e = fract(g) - vec2f(0.3 + 0.4 * h, 0.3 + 0.4 * fract(h * 9.0)); let tw = 0.5 + 0.5 * sin(F.cam.w * 14.0 + h * 60.0); a = smoothstep(0.3, 0.05, length(e)) * step(0.35, h) * tw * (1.0 - y) * smoothstep(1.0, 0.8, ax); c = select(i.c1, i.c2, h > 0.65) * 1.25; }
+    if (kind == 4u) { let ph = s * 1.5; let e = vec2f(abs(x - 0.7 * sin(ph)), abs(x + 0.7 * sin(ph))); let l = smoothstep(vec2f(0.3), vec2f(0.05), e); a = max(l.x, l.y) * (1.0 - y); c = select(i.c2, i.c1, l.x > l.y); }
+    a *= smoothstep(0.1, 1.1, y * i.d.x / W); // comes in softly behind the shot
+  } else {
+    let r = shotShape(u32(i.k.x + 0.5), i.uv, i.k.w, seed); a = 1.0 - smoothstep(-fw, fw, r.x); c = mix(i.c1, i.c2, clamp(r.y, 0.0, 1.0));
+    if (glow) { c = mix(c, vec3f(max(c.r, max(c.g, c.b))) * 1.15, smoothstep(-0.2, -1.0, r.x) * 0.5); let edge = clamp(min(1.5 - abs(i.uv.x), i.k.w + 0.5 - abs(i.uv.y)) * 3.0, 0.0, 1.0); let halo = pow(clamp(1.0 - r.x / 0.48, 0.0, 1.0), 2.4) * 0.5 * edge; op = mix(0.35, 0.9, a); if (halo > a) { c = mix(i.c1, i.c2, 0.4); } a = max(a, halo); }
+    else { let e = i.uv / vec2f(1.0, max(i.k.w, 0.2)); let n = normalize(vec3f(e * r.z, sqrt(max(1.0 - dot(e, e) * r.z, 0.08)))); c *= 0.55 + 0.75 * max(dot(n, i.d.xyz), 0.0); op = 1.0; }
+  }
+  if (a < 0.012) { discard; } return vec4f(tone(fog(c, i.w)).rgb * a, a * op);
+}
+// 2 flash, 3 ring, 4 sparks, 5 smoke. f runs from 0 to 1 over the life of the burst.
+fn burst(uv: vec2f, kind: u32, f: f32, tint: vec3f) -> vec4f {
+  let r = length(uv); let out = 1.0 - f; let ang = atan2(uv.y, uv.x);
+  if (kind == 2u) { let ray = pow(abs(cos(ang * 3.0)), 14.0) * 0.6; let a = clamp(pow(clamp(1.0 - r, 0.0, 1.0), 1.6) * (1.0 + ray * 2.0), 0.0, 1.0) * out * out; return vec4f(mix(tint, vec3f(max(tint.r, max(tint.g, tint.b))), smoothstep(0.35, 0.0, r) * 0.6), a); }
+  if (kind == 3u) { let R = sqrt(f) * 0.88; let e = abs(r - R); return vec4f(tint, max(smoothstep(0.1, 0.0, e), smoothstep(R, 0.0, r) * 0.22 * out) * out); }
+  if (kind == 4u) { let g = ang / 6.2832 * 13.0 + 13.0; let h = h2(vec2f(floor(g), 3.0)); let R = (1.0 - out * out) * (0.35 + 0.6 * h); let e = vec2f((fract(g) - 0.5) * 0.483 * r, (r - R) * 0.35); return vec4f(tint * 1.2, smoothstep(0.05, 0.012, length(e)) * out); }
+  let n = vn(uv * 2.3 + 9.0) * 0.6 + vn(uv * 5.0) * 0.4; return vec4f(tint * (0.45 + 0.45 * n), smoothstep(1.0, 0.3, r + (n - 0.4) * 0.7) * out * 0.5);
+}

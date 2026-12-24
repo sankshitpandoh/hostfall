@@ -5,13 +5,15 @@ export interface UnitStats {
   radius: number; height: number; mass: number; antiLarge: number;
   shotSpeed: number; kind: number; knock: number; accel: number;
   fly: number; fx: number; chain: number;
+  /** Workshop shots only. look 0 draws the plain shot of the fighting style; see packLook in forge/shot.ts. */
+  look: number; shotSize: number; shotLen: number; fx2: number; shotSpin: number;
 }
 export interface UnitDef { id: string; name: string; blurb: string; big: boolean; spacing: number; max: number; empty?: boolean; stats: UnitStats }
 
 // kind: 0 melee, 1 arrow, 2 bullet, 3 mortar, 4 self-destruct, 5 stomp (area melee), 6 diving melee, 7 charge, 8 magic bolt
 export const statLine = (o: Partial<UnitStats>): UnitStats => ({
   hp: 60, damage: 14, period: 1, reach: 1, range: 0, speed: 4, armor: 0, blast: 0,
-  radius: 0.4, height: 1.8, mass: 1, antiLarge: 1, shotSpeed: 0, kind: 0, knock: 1.5, accel: 6, fly: 0, fx: 0x9fd8ff, chain: 0, ...o,
+  radius: 0.4, height: 1.8, mass: 1, antiLarge: 1, shotSpeed: 0, kind: 0, knock: 1.5, accel: 6, fly: 0, fx: 0x9fd8ff, chain: 0, look: 0, shotSize: .5, shotLen: 1, fx2: 0xffffff, shotSpin: 0, ...o,
 });
 
 export const UNITS: UnitDef[] = [
@@ -44,5 +46,7 @@ export const TEAMS = [
   { name: 'Madder', color: '#d2452f' }, { name: 'Verdigris', color: '#1c97a0' },
   { name: 'Saffron', color: '#e2a81c' }, { name: 'Mulberry', color: '#8a4fb0' },
 ];
-export const STAT_KEYS = ['hp', 'damage', 'period', 'reach', 'range', 'speed', 'armor', 'blast', 'radius', 'height', 'mass', 'antiLarge', 'shotSpeed', 'kind', 'knock', 'accel', 'fly', 'fx', 'chain'] as const;
+export const STAT_KEYS = ['hp', 'damage', 'period', 'reach', 'range', 'speed', 'armor', 'blast', 'radius', 'height', 'mass', 'antiLarge', 'shotSpeed', 'kind', 'knock', 'accel', 'fly', 'fx', 'chain', 'look', 'shotSize', 'shotLen', 'fx2', 'shotSpin'] as const;
+/** Floats per entry of the Stats table; must match the Stats struct in common.wgsl. */
+export const STATS_LEN = STAT_KEYS.length;
 export const defaultStats = () => Array.from({ length: NTEAMS }, () => UNITS.map(u => ({ ...u.stats })));

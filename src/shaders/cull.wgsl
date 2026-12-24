@@ -13,4 +13,4 @@ fn add(bucket: u32, base: u32, i: u32) { vis[base + atomicAdd(&args[bucket * 4u 
   if (ok) { var l = 2u; if (d < 130.0) { l = 1u; } if (d < 34.0) { l = 0u; } if (d > 230.0) { l = 3u; } if (dead && l < 3u) { l += 1u; } add(ty * 5u + l, l * P.n.y + off, i); }
   let q = p - P.scen.xyz; let along = dot(q, P.sun.xyz); if (length(q - P.sun.xyz * along) < P.scen.w + r) { add(ty * 5u + 4u, 4u * P.n.y + off, i); }
 }
-@compute @workgroup_size(64) fn cullProj(@builtin(global_invocation_id) g: vec3u) { let k = proj[g.x].info & 15u; if (k == 0u || k == 4u || k == 5u) { return; } let p = proj[g.x].pos; for (var j = 0; j < 5; j++) { if (dot(P.planes[j].xyz, p) + P.planes[j].w < -4.0) { return; } } add(80u, 5u * P.n.y, g.x); }
+@compute @workgroup_size(64) fn cullProj(@builtin(global_invocation_id) g: vec3u) { let k = proj[g.x].info & 15u; if (k == 0u || k == 4u || k == 5u) { return; } let p = proj[g.x].pos; for (var j = 0; j < 5; j++) { if (dot(P.planes[j].xyz, p) + P.planes[j].w < -11.0) { return; } } add(80u, 5u * P.n.y, g.x); }
