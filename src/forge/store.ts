@@ -1,0 +1,7 @@
+// Six character slots, kept in this browser only.
+import { Char, decode, encode } from './model';
+const open = () => new Promise<IDBDatabase>((ok, no) => { setTimeout(() => no(new Error('storage did not answer')), 2500); const r = indexedDB.open('hostfall', 1); r.onupgradeneeded = () => r.result.createObjectStore('chars'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+export async function loadSlots(n: number): Promise<{ slots: (Char | null)[] | null; failed: boolean }> {
+  try { const db = await open(); return await new Promise((ok, no) => { const s = db.transaction('chars').objectStore('chars'), out: (Char | null)[] = new Array(n).fill(null); let any = false; const flag = s.get('init'); flag.onsuccess = () => { any = !!flag.result; }; for (let i = 0; i < n; i++) { const r = s.get(i); r.onsuccess = () => { if (typeof r.result === 'string') out[i] = decode(r.result); }; } s.transaction.oncomplete = () => ok({ slots: any ? out : null, failed: false }); s.transaction.onerror = () => no(s.transaction.error); }); } catch { return { slots: null, failed: true }; }
+}
+export async function saveSlot(i: number, c: Char | null): Promise<boolean> { try { const db = await open(); return await new Promise(ok => { const t = db.transaction('chars', 'readwrite'), s = t.objectStore('chars'); s.put(1, 'init'); if (c) s.put(encode(c), i); else s.delete(i); t.oncomplete = () => ok(true); t.onerror = () => ok(false); }); } catch { return false; } }

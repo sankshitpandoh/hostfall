@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hostfall</title>
+<link rel="icon" href="data:,">
+<meta name="claude:search" content="Hostfall is a browser battle sandbox. Place armies of up to hundreds of thousands of carved, lacquered figures on 3D maps, design your own characters or load 3D models, tune their stats, then watch them fight, give orders, or take control of one soldier. Mass battle simulator, crowd combat, army sandbox game. Needs a browser with WebGPU.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@600;800&family=Alegreya+Sans:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Battlefield"></canvas>
+<div id="cross" hidden></div>
+<main id="title" hidden>
+  <h1>Hostfall</h1>
+  <p>Set out armies by the thousand, then let them meet.</p>
+  <div class="go"><button id="build" class="hot">Build a battle</button><button id="shop">Character workshop</button><button id="resume" hidden>Continue last setup</button></div>
+  <h2>Or start from one of these</h2>
+  <div id="scen"></div>
+</main>
+<section id="setup" hidden>
+  <header><b class="mark">Hostfall</b><div id="maps" role="group" aria-label="Map"></div><span id="total"></span><button id="undo">Undo</button><button id="clear">Clear</button><button id="home">Scenarios</button><button id="fight" class="hot">Start battle</button></header>
+  <aside><div id="teams" role="group" aria-label="Army"></div><div id="squads"></div></aside>
+  <div id="tune" hidden></div>
+  <footer>
+    <div class="row"><label for="num">Count</label><input id="cnt" type="range" min="0" max="1000" aria-label="Count slider"><input id="num" type="number" min="1" inputmode="numeric"><div id="forms" role="group" aria-label="Formation"></div><button id="tuneb">Tune stats</button><button id="editc" hidden>Edit character</button><button id="newchar">Create a character</button><span id="hint"></span></div>
+    <div id="cards"></div>
+  </footer>
+</section>
+<section id="battle" hidden>
+  <header><div id="bar"></div><div id="clock"></div></header>
+  <div id="orders"></div>
+  <footer><div class="row" id="speeds" role="group" aria-label="Speed"></div><div class="row"><button id="take">Take control</button><button id="drop">Drop meteor</button><button id="again">Restart</button><button id="edit">Edit armies</button></div></footer>
+  <p id="note" role="status"></p>
+</section>
+<div id="end" hidden></div>
+<section id="forge" hidden></section>
+<button id="mute" aria-pressed="false">Sound on</button><button id="hide">Hide panels</button>
+<div id="fail" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
