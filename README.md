@@ -2,6 +2,8 @@
 
 A mass-battle sandbox that runs in the browser. Place armies on a map, start the fight, and watch, give orders, or take control of one soldier. The simulation and the drawing both run on the graphics card through WebGPU.
 
+**Play it:** https://sankshitpandoh.github.io/hostfall/
+
 ## Run
 
 ```
@@ -9,6 +11,8 @@ npm install
 npm run dev      # development server
 npm run build    # one self-contained file: dist/index.html
 ```
+
+Every push to `main` rebuilds the live site.
 
 It needs a browser with WebGPU (current Chrome, Edge or Safari).
 
@@ -33,6 +37,7 @@ Open it from the title page, or with **Create a character** while setting up. Th
 - **Body**: proportions, battlefield height, attack motion and joint positions.
 - **Powers**: fighting style, flight, health, damage, range, bolt colour, and leaps between enemies.
 - **Import**: a `.glb`, `.gltf` (self-contained) or `.obj` model. It is simplified to 6,000 triangles and given joints from its skeleton, or from where the limbs sit. Compressed (Draco, Meshopt) files are not supported, and the model's own animations are not used. Use models you made or have permission to use.
+- **Make with AI**: copy a set of instructions into any AI chat, add the character you want at the end, then load the file or paste the reply. It opens in a free slot as ordinary parts.
 - **Share**: copy a character as text, or paste one in.
 
 | Input | Action |
@@ -51,7 +56,7 @@ Open it from the title page, or with **Create a character** while setting up. Th
 - `src/scenarios.ts`: the ready-made battles.
 - `src/meshes.ts`: figures modelled in code, with four detail levels.
 - `src/forge/model.ts`: the character format, its shapes, joints and detail levels, and the checks on loaded data.
-- `src/forge/kits.ts`: the part library and starter characters. `import.ts` reads 3D files, `store.ts` saves, `studio.ts` is the editor screen.
+- `src/forge/kits.ts`: the part library and starter characters. `import.ts` reads 3D files, `prompt.ts` holds the AI instructions and reads replies, `store.ts` saves, `studio.ts` is the editor screen.
 - `src/sim.ts`, `src/shaders/sim.wgsl`, `src/shaders/nav.wgsl`: 30 Hz simulation (grid build, routing, targeting, projectiles, damage).
 - `src/renderer.ts`, `src/shaders/render.wgsl`, `src/shaders/cull.wgsl`: GPU culling, detail levels, shadows, terrain, effects.
 - `src/main.ts`: screens, input and the main loop.

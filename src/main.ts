@@ -28,7 +28,7 @@ async function start() {
 
   const setMap = (id: string) => { if (id === mapId) return; mapId = id; terrain = new Terrain(MAPS.find(m => m.id === id) ?? MAPS[0]); sim.setTerrain(terrain); ren.setTerrain(terrain); };
   // ---- workshop characters live in the last unit slots ----
-  const kept = await loadSlots(SLOTS), chars: (Char | null)[] = kept.slots ?? [stormCaller(), skyMachine(), null, null, null, null]; const keep = async (i: number, c: Char | null) => { if (!await saveSlot(i, c)) forge.warn('This browser is not letting the workshop save. Use Share to keep a copy of your character.'); else forge.warn(''); }; if (!kept.slots && !kept.failed) void saveSlot(0, chars[0]).then(ok => ok && saveSlot(1, chars[1]));
+  const kept = await loadSlots(SLOTS), chars: (Char | null)[] = kept.slots ?? [stormCaller(), skyMachine(), null, null, null, null]; const keep = async (i: number, c: Char | null) => { forge.saved(await saveSlot(i, c)); }; if (!kept.slots && !kept.failed) void saveSlot(0, chars[0]).then(ok => ok && saveSlot(1, chars[1]));
   function install(i: number, c: Char | null) {
     const t = BUILTIN + i, u = UNITS[t]; chars[i] = c; u.empty = !c || (!c.parts.length && !c.mesh); if (u.empty || !c) { u.name = 'Empty'; squads = squads.filter(s => s.type !== t); if (type === t) type = 0; return; }
     const b = buildAll(c), s = statsOf(c); ren.setCustom(i, b.lods, c.height, b.width); Object.assign(u, { name: c.name, blurb: STYLES.find(k => k.kind === c.power.kind)!.name + (c.power.fly ? ', flies' : ''), big: s.radius >= 1.2, spacing: Math.max(.9, s.radius * 2.7), max: s.radius >= 1.2 ? 1500 : b.tris > 3000 ? 20000 : 50000, stats: s }); for (const x of stats) x[t] = { ...s };

@@ -1,5 +1,5 @@
 import { Sim } from './sim'; import { Terrain, MAPS } from './terrain'; import { BUILTIN, defaultStats, NT, UNITS } from './units'; import { build, Squad } from './army';
-import { SCENARIOS } from './scenarios'; import { statsOf } from './forge/model'; import { skyMachine, stormCaller } from './forge/kits';
+import { SCENARIOS } from './scenarios'; import { buildLod, blank, part, statsOf } from './forge/model'; import { aiPrompt, readReply } from './forge/prompt'; import { skyMachine, stormCaller } from './forge/kits';
 [stormCaller(), skyMachine()].forEach((c, i) => { UNITS[BUILTIN + i].stats = statsOf(c); UNITS[BUILTIN + i].empty = false; });
 const w = window as any; w.scen = (i: number, t: number) => w.battle(MAPS.findIndex(m => m.id === SCENARIOS[i].map), SCENARIOS[i].squads, t);
 w.boot = async (cap: number) => {
@@ -24,3 +24,4 @@ w.battle = async (map: number, squads: Partial<Squad>[], maxT: number, orders: S
 };
 // One custom character per fighting style, on foot and flying, against 1,000 Scythehands.
 w.styles = async (list: [number, number][]) => { const out: string[] = []; for (const [kind, fly] of list) { const c = stormCaller(); c.power = { ...c.power, kind, fly, blast: 2.5, period: 1.6, chain: 3 }; UNITS[BUILTIN].stats = statsOf(c); w.sim.setStats(defaultStats()); const r = await w.battle(0, [{ team: 0, type: BUILTIN, count: 600, x: 0, z: -45, yaw: 0 }, { team: 1, type: 0, count: 1000, x: 0, z: 45, yaw: Math.PI }], 150); out.push(`kind ${kind} fly ${fly}: ${r.end}s ${r.teams} nan ${r.nan} ${r.errs}`); } return out.join('\n'); };
+Object.assign(w, { aiPrompt, readReply, buildLod, blank, part });
